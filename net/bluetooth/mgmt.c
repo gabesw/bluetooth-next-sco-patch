@@ -133,6 +133,7 @@ static const u16 mgmt_commands[] = {
 	MGMT_OP_MESH_SEND,
 	MGMT_OP_MESH_SEND_CANCEL,
 	MGMT_OP_HCI_CMD_SYNC,
+	MGMT_OP_SET_DEVICE_PAIRING_POLICY,
 };
 
 static const u16 mgmt_events[] = {
@@ -2532,6 +2533,33 @@ static int mesh_send(struct sock *sk, struct hci_dev *hdev, void *data, u16 len)
 done:
 	hci_dev_unlock(hdev);
 	return err;
+}
+
+static int set_device_pairing_policy(struct sock *sk, struct hci_dev *hdev,
+									void *data, u16 len)
+{
+	struct mgmt_cp_set_device_pairing_policy *cp = data;
+    struct hci_conn_params *params;
+    u8 status = MGMT_STATUS_INVALID_PARAMS;
+
+    bt_dev_dbg(hdev, "Set Pairing Policy %pMR (type 0x%x) = 0x%x",
+               &cp->addr.bdaddr, cp->addr.type, cp->policy);
+
+    hci_dev_lock(hdev);
+
+    params = hci_conn_params_lookup(hdev, &cp->addr.bdaddr, cp->addr.type);
+    if (params) {
+        params->pairing_policy = cp->policy;
+        status = MGMT_STATUS_SUCCESS;
+    } else {
+        bt_dev_warn(hdev, "No le params for %pMR", &cp->addr.bdaddr);
+    }
+
+    hci_dev_unlock(hdev);
+
+    return mgmt_cmd_complete(sk, hdev->id,
+                             MGMT_OP_SET_DEVICE_PAIRING_POLICY,
+                             status, &cp->addr, sizeof(cp->addr));
 }
 
 static int set_le(struct sock *sk, struct hci_dev *hdev, void *data, u16 len)
@@ -9463,6 +9491,7 @@ static const struct hci_mgmt_handler mgmt_handlers[] = {
 						HCI_MGMT_VAR_LEN },
 	{ mesh_send_cancel,        MGMT_MESH_SEND_CANCEL_SIZE },
 	{ mgmt_hci_cmd_sync,       MGMT_HCI_CMD_SYNC_SIZE, HCI_MGMT_VAR_LEN },
+	{ set_device_pairing_policy,        MGMT_SET_DEVICE_PAIRING_POLICY_SIZE },
 };
 
 void mgmt_index_added(struct hci_dev *hdev)

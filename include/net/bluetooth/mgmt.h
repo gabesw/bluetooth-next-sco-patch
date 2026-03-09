@@ -435,6 +435,13 @@ struct mgmt_cp_load_irks {
 } __packed;
 #define MGMT_LOAD_IRKS_SIZE		2
 
+#define MGMT_OP_SET_DEVICE_PAIRING_POLICY   0x005C
+struct mgmt_cp_set_device_pairing_policy {
+    struct mgmt_addr_info addr;
+    __u8 policy;
+} __packed;
+#define MGMT_SET_DEVICE_PAIRING_POLICY_SIZE		8
+
 #define MGMT_OP_GET_CONN_INFO		0x0031
 struct mgmt_cp_get_conn_info {
 	struct mgmt_addr_info addr;

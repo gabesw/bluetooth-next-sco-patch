@@ -832,6 +832,63 @@ static const u8 sc_method[5][5] = {
 	{ DSP_PASSKEY, CFM_PASSKEY, REQ_PASSKEY, JUST_WORKS, CFM_PASSKEY },
 };
 
+#define POLICY_ASSOC_ANY 0x00
+#define POLICY_ASSOC_NO_JUST_WORKS 0x01		/* reject JUST_WORKS and JUST_CFM */
+#define POLICY_ASSOC_NUMERIC_COMPARE 0x02	/* require REQ_PASSKEY, CFM_PASSKEY, or DSP_PASSKEY */
+#define POLICY_ASSOC_PASSKEY_ENTRY 0x03
+#define POLICY_ASSOC_OOB 0x04
+
+static const char *policy2str(u8 policy)
+{
+	switch (policy) {
+	case POLICY_ASSOC_ANY:
+		return "POLICY_ASSOC_ANY";
+	case POLICY_ASSOC_NO_JUST_WORKS:
+		return "POLICY_ASSOC_NO_JUST_WORKS";
+	case POLICY_ASSOC_NUMERIC_COMPARE:
+		return "POLICY_ASSOC_NUMERIC_COMPARE";
+	case POLICY_ASSOC_PASSKEY_ENTRY:
+		return "POLICY_ASSOC_PASSKEY_ENTRY";
+	case POLICY_ASSOC_OOB:
+		return "POLICY_ASSOC_OOB";
+	default:
+		return "POLICY_ASSOC_ANY";
+    }
+}
+
+static bool test_policy(u8 auth_method, u8 pairing_policy)
+{
+    switch (pairing_policy) {
+    case POLICY_ASSOC_ANY:
+        return true;
+    case POLICY_ASSOC_NO_JUST_WORKS:
+        if (auth_method != JUST_WORKS && auth_method != JUST_CFM)
+            return true;
+        goto nomatch;
+    case POLICY_ASSOC_NUMERIC_COMPARE:
+        if (auth_method == CFM_PASSKEY)
+            return true;
+        goto nomatch;
+    case POLICY_ASSOC_PASSKEY_ENTRY:
+        if (auth_method == REQ_PASSKEY ||
+            auth_method == DSP_PASSKEY ||
+            auth_method == OVERLAP)
+            return true;
+        goto nomatch;
+    case POLICY_ASSOC_OOB:
+        if (auth_method == REQ_OOB)
+            return true;
+        goto nomatch;
+    default:
+        BT_DBG("Unknown policy: %u", pairing_policy);
+        return false;
+    }
+nomatch:
+    BT_DBG("Policy %s does not allow auth method 0x%02x",
+           policy2str(pairing_policy), auth_method);
+    return false;
+}
+
 static u8 get_auth_method(struct smp_chan *smp, u8 local_io, u8 remote_io)
 {
 	/* If either side has unknown io_caps, use JUST_CFM (which gets
@@ -1742,7 +1799,8 @@ static u8 smp_cmd_pairing_req(struct l2cap_conn *conn, struct sk_buff *skb)
 	struct l2cap_chan *chan = conn->smp;
 	struct hci_dev *hdev = conn->hcon->hdev;
 	struct smp_chan *smp = chan->data;
-	u8 key_size, auth, sec_level;
+	struct hci_conn_params *params;
+	u8 key_size, auth, sec_level, policy;
 	int ret;
 
 	bt_dev_dbg(hdev, "conn %p", conn);
@@ -1833,6 +1891,14 @@ static u8 smp_cmd_pairing_req(struct l2cap_conn *conn, struct sk_buff *skb)
 		method = get_auth_method(smp, conn->hcon->io_capability,
 					 req->io_capability);
 		if (method == JUST_WORKS || method == JUST_CFM)
+			return SMP_AUTH_REQUIREMENTS;
+	}
+
+	policy = 0;
+	params = hci_conn_params_lookup(hdev, conn->hcon->dst, conn->hcon->dst_type);
+	if (params) {
+		policy = params->pairing_policy;
+		if (!test_policy(auth, policy))
 			return SMP_AUTH_REQUIREMENTS;
 	}
 

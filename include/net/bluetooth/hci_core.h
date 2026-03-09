@@ -827,6 +827,7 @@ struct hci_conn_params {
 	/* Accessed without hdev->lock: */
 	hci_conn_flags_t flags;
 	u8  privacy_mode;
+	u8  pairing_policy;
 };
 
 extern struct list_head hci_dev_list;
